@@ -1,7 +1,8 @@
-{
+﻿{
   "profiles": {
     "ReleasePublisher": {
       "commandName": "Project",
+      "workingDirectory": "$(ProjectDir)",
       "commandLineArgs": "D:\\tmp\\Icd10QrySvc_src\\ .\\ReleaseKeys\\release-private.pem D:\\tmp\\Icd10QrySvc_src\\release-manifest.json"
     }
   }

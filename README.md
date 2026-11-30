@@ -1,4 +1,4 @@
-
+﻿
 
 ---
 
@@ -37,41 +37,60 @@ openssl ec -in private_key.pem -pubout -out release-public.pem
 編譯完成後，透過命令列執行 `ReleasePublisher.exe`：
 
 ```powershell
-.\ReleasePublisher.exe <發布來源目錄> <私鑰路徑 (.pem)> <輸出 Manifest 路徑> [Sequence 序號] [版號]
-
+.\ReleasePublisher.exe <發布來源目錄> <私鑰路徑 (.pem)> <輸出 Manifest 路徑> [Sequence 序號] [版號] `
+    [--previous-manifest <目前線上的 release-manifest.json>] [--public-key <用戶端的 release-public.pem>] [--app-version <版號>]
 ```
 
 ### 參數說明
 
 | 參數 | 必填 | 說明 | 範例 |
 | --- | --- | --- | --- |
-| **發布來源目錄** | ✅ | 準備打包上線的檔案根目錄 | `D:\builds\v1.1.0` |
-| **私鑰路徑** | ✅ | 發布端私鑰的絕對或相對路徑 | `D:\certs\private_key.pem` |
-| **輸出 Manifest 路徑** | ✅ | 產生的 `release-manifest.json` 存放位置 | `D:\builds\v1.1.0\release-manifest.json` |
-| **Sequence 序號** | ❌ | 防回滾遞增數字（預設自動帶入當前 UTC 時間戳記） | `1002` |
-| **版號** | ❌ | 語義化版本字串（預設 `"1.0.0"`） | `"1.1.0"` |
+| **發布來源目錄** | ✅ | 準備上線的檔案根目錄，內容要和上傳到伺服器的**完全一致** | `D:\release\His2Utilities` |
+| **私鑰路徑** | ✅ | 發布端私鑰。建議放在專案資料夾以外 | `D:\keys\release-private.pem` |
+| **輸出 Manifest 路徑** | ✅ | 必須是來源目錄根目錄下的 `release-manifest.json`，用戶端只在那裡找 | `D:\release\His2Utilities\release-manifest.json` |
+| **Sequence 序號** | ❌ | 防回滾序號，**建議一律不填**（自動使用目前 UTC 時間戳） | |
+| **版號** | ❌ | 版本字串（預設 `"1.0.0"`）。建議改用 `--app-version`，就不必同時填序號 | `"1.1.0"` |
+| `--app-version` | ❌ | 版號，不必另外填序號 | `1.1.0` |
+| `--previous-manifest` | ❌ | 目前線上的清單。新序號沒有比它大就中止 | `D:\release\current-manifest.json` |
+| `--public-key` | ❌ | 用戶端的公鑰。簽完後用它驗證，確認私鑰和公鑰成對 | `D:\keys\release-public.pem` |
+
+> ⚠️ **序號只能往上**：用戶端會記住套用過的最高序號，收到較小的序號會當成回滾攻擊而**永久拒絕**。
+> 預設序號是 Unix 時間戳（約 17 億），之後若手動指定 `1005` 這類小數字，所有用戶端都會停止更新。
+> 一律不填序號、或加 `--previous-manifest` 讓工具幫你檢查，就不會出錯。
 
 ---
 
 ## 💡 執行範例
 
-### 範例 1：使用預設序號與版號（最簡便）
+### 範例 1：建議用法（自動序號 + 檢查序號 + 檢查公鑰）
 
 ```powershell
-.\ReleasePublisher.exe "D:\publish_staging" "D:\certs\private_key.pem" "D:\publish_staging\release-manifest.json"
-
+.\ReleasePublisher.exe "D:\release\His2Utilities" "D:\keys\release-private.pem" "D:\release\His2Utilities\release-manifest.json" `
+    --previous-manifest "D:\release\current-manifest.json" --public-key "D:\keys\release-public.pem" --app-version 1.1.0
 ```
 
-### 範例 2：指定防回滾序號與版號
+### 範例 2：最簡用法
 
 ```powershell
-.\ReleasePublisher.exe "D:\publish_staging" "D:\certs\private_key.pem" "D:\publish_staging\release-manifest.json" 1005 "1.2.0"
-
+.\ReleasePublisher.exe "D:\release\His2Utilities" "D:\keys\release-private.pem" "D:\release\His2Utilities\release-manifest.json"
 ```
 
-執行成功後，會在目標輸出目錄同時產生：
+執行成功後，會在來源目錄同時產生：
 
 * **`release-manifest.json`**（檔案清單與雜湊）
 * **`release-manifest.sig`**（ECDSA 數位簽章）
 
-之後即可將整包資料推送到 rsync 伺服器，供用戶端的 `FolderSyncService` 進行自動同步與五步驟安全驗證！
+工具也會提醒：
+
+* 清單沒有輸出在來源目錄根目錄時發出警告。
+* 疑似暫存或系統檔案（`Thumbs.db`、`desktop.ini`、`~$*`、`*.tmp`）被簽進清單時發出警告。它們之後若被刪除或改變，用戶端會同步失敗。
+* 簽完一定會自我驗證，並印出公鑰指紋；有給 `--public-key` 時，私鑰和公鑰不成對就以錯誤結束。
+
+## 📤 上傳到伺服器
+
+用戶端會拒絕「清單上沒有列出的檔案」（永久性錯誤），所以伺服器上的同步目錄必須和簽署的來源目錄**完全一致**：
+
+1. 先上傳檔案，並刪除伺服器上新版已經沒有的檔案（例如 `rsync -rlt --delete --exclude=release-manifest.*`）。
+2. **最後**才上傳 `release-manifest.json` 與 `release-manifest.sig`。
+
+完整流程見 FolderSyncService repo 的 `docs/發佈流程.md`。

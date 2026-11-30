@@ -8,9 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Update="ReleaseKeys\release-private.pem">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
+    <!-- 私鑰不可複製到 bin\：執行時用參數指定它的路徑（建議放在專案資料夾以外）。 -->
     <None Update="ReleaseKeys\release-public.pem">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </None>
